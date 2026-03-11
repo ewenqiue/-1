@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的情绪颜色瓶 - Premium Vibe Jar</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        :root { color-scheme: dark; }
+        body {
+            margin: 0; padding: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; background: #09090b;
+            font-family: 'Outfit', -apple-system, sans-serif;
+            color: #f8fafc; overflow: hidden; position: relative; user-select: none;
+            transition: background 1.5s ease;
+        }
+
+        /* 动态氛围光 */
+        .ambient-glow {
+            position: absolute; border-radius: 50%; filter: blur(100px); z-index: 0; opacity: 0.5;
+            animation: float 20s infinite ease-in-out alternate; transition: all 2s ease;
+        }
+        .glow-1 { top: -10%; left: -10%; width: 60vw; height: 60vw; background: #312e81; }
+        .glow-2 { bottom: -10%; right: -10%; width: 50vw; height: 50vw; background: #1e1b4b; animation-delay: -5s; }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(-30px, -30px) scale(1.1); }
+        }
+
+        .container { position: relative; z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+
+        .dashboard { display: flex; gap: 12px; align-items: center; }
+        input[type="date"] {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+            color: white; padding: 10px 15px; border-radius: 15px; outline: none; font-family: inherit;
+        }
+
+        #jar-container {
+            position: relative; width: 340px; height: 480px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-bottom: 6px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px 20px 100px 100px;
+            box-shadow: inset 0 20px 40px rgba(0,0,0,0.4), 0 30px 60px rgba(0,0,0,0.3);
+            backdrop-filter: blur(10px); cursor: pointer;
+            transition: transform 0.3s cubic-bezier(0.17, 0.67, 0.83, 0.67);
+            z-index: 10;
+        }
+
+        /* 渲染画布 */
+        #vibe-canvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            border-radius: 20px 20px 100px 100px; z-index: 1; pointer-events: none;
+        }
+
+        /* 瓶盖 */
+        .jar-lid {
+            position: absolute;
+            top: -25px; /* 盖在瓶口的上方 */
+            left: 50%;
+            transform: translateX(-50%);
+            width: 360px; /* 比瓶口稍宽 */
+            height: 35px;
+            background: linear-gradient(to bottom, rgba(255,255,255,0.15), rgba(255,255,255,0.05));
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-top: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 15px;
+            box-shadow: 0 -10px 20px rgba(0,0,0,0.2), inset 0 5px 15px rgba(255,255,255,0.1);
+            backdrop-filter: blur(12px);
+            z-index: 20;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); /* 弹簧动画 */
+            transform-origin: left center; /* 以左侧为轴心翻开 */
+        }
+        
+        /* 瓶盖顶部的小抓手 */
+        .jar-lid::before {
+            content: '';
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 15px;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.2);
+            border-bottom: none;
+            border-radius: 10px 10px 0 0;
+        }
+
+        /* 打开盖子的状态 */
+        .jar-lid.open {
+            transform: translateX(-50%) translateY(-60px) rotate(-35deg); /* 向上抬起并向左侧歪斜打开 */
+            opacity: 0.8;
+        }
+
+        .controls { display: flex; gap: 12px; max-width: 600px; flex-wrap: wrap; justify-content: center; }
+        button {
+            border: none; padding: 12px 20px; border-radius: 20px;
+            font-weight: 600; font-size: 15px; cursor: pointer; transition: all 0.3s;
+            background: rgba(255,255,255,0.05); color: #f8fafc; border: 1px solid rgba(255,255,255,0.1);
+            display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        button:active { transform: scale(0.95); }
+        button:hover { background: rgba(255,255,255,0.1); transform: translateY(-3px); }
+
+        /* 特殊按钮：添加自定义情绪 */
+        .btn-add-custom {
+            border: 1px dashed rgba(255,255,255,0.4); background: transparent; color: rgba(255,255,255,0.6);
+        }
+        .btn-add-custom:hover { border-style: solid; color: white; border-color: white; }
+
+        /* 恢复默认按钮 */
+        .btn-restore {
+            border: none; background: transparent; color: rgba(255,255,255,0.3);
+            text-decoration: underline; cursor: pointer; font-size: 13px; margin-top: 5px;
+            box-shadow: none; font-weight: normal; padding: 0;
+        }
+        .btn-restore:hover { color: white; background: transparent; transform: none; box-shadow: none; }
+
+        /* 删除自定义按钮的 X 号 */
+        .btn-custom-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+        .btn-delete-custom {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: rgba(239, 68, 68, 0.9);
+            color: white;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.3);
+            opacity: 0;
+            transform: scale(0.8);
+            transition: all 0.2s;
+            z-index: 10;
+        }
+        .btn-custom-wrapper:hover .btn-delete-custom {
+            opacity: 1;
+            transform: scale(1);
+        }
+        .btn-delete-custom:hover {
+            transform: scale(1.1) !important;
+            background: #f87171;
+        }
+
+        .hint { font-size: 13px; color: rgba(255,255,255,0.3); margin-top: -10px;}
+        #empty-state {
+            position: absolute; top: 45%; left: 50%; transform: translateX(-50%);
+            color: rgba(255,255,255,0.1); font-size: 16px; font-weight: bold; pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        /* 弹窗样式 (自定义情绪面板) */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6); backdrop-filter: blur(5px);
+            display: none; justify-content: center; align-items: center; z-index: 100;
+        }
+        
+        /* ---------------- 高级感主页 ---------------- */
+        .landing-portal {
+            position: fixed; inset: 0; z-index: 1000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: #09090b; /* 和背景底色一致 */
+            backdrop-filter: blur(40px);
+            transition: opacity 1.5s ease-in-out, transform 1.5s cubic-bezier(0.85, 0, 0.15, 1);
+        }
+        .landing-portal.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(1.1) translateY(-50px);
+        }
+
+        .brand-title {
+            font-size: 5rem;
+            font-weight: 800;
+            letter-spacing: -2px;
+            background: linear-gradient(135deg, #fff 0%, #a5b4fc 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 20px;
+            filter: drop-shadow(0 10px 20px rgba(165,180,252,0.2));
+            animation: breathe 4s infinite ease-in-out alternate;
+        }
+
+        .brand-subtitle {
+            font-size: 1.2rem;
+            font-weight: 400;
+            color: rgba(255,255,255,0.6);
+            letter-spacing: 4px;
+            margin-bottom: 60px;
+        }
+
+        .enter-btn {
+            padding: 18px 45px;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+            border-radius: 40px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+            color: white;
+            cursor: pointer;
+            transition: all 0.4s ease;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .enter-btn::before {
+            content: '';
+            position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: all 0.6s ease;
+        }
+
+        .enter-btn:hover {
+            transform: translateY(-5px);
+            background: rgba(255,255,255,0.1);
+            border-color: rgba(255,255,255,0.4);
+            box-shadow: 0 15px 40px rgba(255,255,255,0.1);
+        }
+        .enter-btn:hover::before { left: 100%; }
+
+        @keyframes breathe {
+            0% { filter: drop-shadow(0 0px 10px rgba(165,180,252,0.1)); }
+            100% { filter: drop-shadow(0 15px 35px rgba(165,180,252,0.4)); }
+        }
+
+        /* 隐藏主界面，直到点击进入才淡入 */
+        .app-container {
+            opacity: 0;
+            transform: scale(0.95);
+            transition: opacity 1.5s ease, transform 1.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .app-container.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .modal {
+            background: #18181b; padding: 30px; border-radius: 24px;
+            border: 1px solid rgba(255,255,255,0.1); width: 320px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+        .modal h2 { margin-top: 0; font-size: 1.5rem; text-align: center; }
+        .form-group { margin-bottom: 20px; display: flex; flex-direction: column; gap: 8px; }
+        .form-group label { font-size: 14px; color: #a1a1aa; }
+        .form-group input[type="text"] {
+            padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05); color: white; outline: none; font-size: 16px;
+        }
+        .color-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .color-row input[type="color"] {
+            width: 40px; height: 40px; border: none; border-radius: 8px; cursor: pointer;
+            background: transparent; padding: 0; border: 1px solid rgba(255,255,255,0.2);
+        }
+        .form-group input[type="range"] { width: 100%; cursor: pointer; }
+        .modal-actions { display: flex; gap: 10px; margin-top: 30px; }
+        .modal-actions button { flex: 1; justify-content: center; }
+        .btn-confirm { background: #3b82f6; border-color: #3b82f6; color: white; }
+        .btn-confirm:hover { background: #60a5fa; box-shadow: 0 0 20px rgba(59,130,246,0.4); }
+
+    </style>
+</head>
+<body>
+
+    <div class="ambient-glow glow-1" id="bg-glow"></div>
+    <div class="ambient-glow glow-2"></div>
+
+    <!-- 高级感进入页 -->
+    <div class="landing-portal" id="landing-portal">
+        <div class="brand-title">Vibe Jar ✧</div>
+        <div class="brand-subtitle">YOUR EMOTIONAL SANCTUARY</div>
+        <button class="enter-btn" onclick="enterApp()">OPEN THE JAR</button>
+    </div>
+
+    <!-- 应用程序本体 -->
+    <div class="container app-container" id="app-container">
+        <div class="dashboard">
+            <input type="date" id="date-picker">
+            <button onclick="undoLastVibe()" style="padding: 10px 16px;">⏪ 撤销一个</button>
+            <button onclick="clearJar()" style="padding: 10px 16px; color: #fca5a5; border-color: rgba(248,113,113,0.3);">🗑️ 清空瓶子</button>
+        </div>
+
+        <div id="jar-container" title="双击瓶子清空情绪">
+            <!-- 增加的盖子 -->
+            <div class="jar-lid" id="jar-lid"></div>
+            
+            <div id="empty-state">今天的瓶子是空的</div>
+            <canvas id="vibe-canvas"></canvas>
+        </div>
+
+        <!-- 动态生成的按钮会放在这里 -->
+        <div class="controls" id="dynamic-controls">
+            <!-- 渲染处 -->
+        </div>
+        
+        <div>
+            <button class="btn-restore" onclick="restoreDefaults()">♻️ 如果把示范删掉了，点这里恢复示范情绪</button>
+        </div>
+        
+        <p class="hint">数据会自动保存在浏览器本地，每天都是新的一页</p>
+    </div>
+
+    <!-- 自定义情绪弹窗 -->
+    <div class="modal-overlay" id="custom-modal">
+        <div class="modal">
+            <h2>✨ 创造新情绪</h2>
+            
+            <div class="form-group">
+                <label>情绪名字 (比如：太烦了)</label>
+                <input type="text" id="emotion-name" placeholder="输个名字..." maxlength="6">
+            </div>
+            
+            <div class="form-group">
+                <label>图标 (输入一个 Emoji)</label>
+                <input type="text" id="emotion-emoji" placeholder="🤯" maxlength="2" value="🎨">
+            </div>
+            
+            <div class="form-group">
+                <label>颜色选择 (主色和阴影光泽)</label>
+                <div class="color-row">
+                    <input type="color" id="emotion-color1" value="#f472b6" title="主发光色">
+                    <input type="color" id="emotion-color2" value="#be185d" title="深色阴影">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>软糖大小 (体积)</label>
+                <input type="range" id="emotion-size" min="15" max="45" value="25">
+            </div>
+
+            <div class="modal-actions">
+                <button onclick="closeModal()">取消</button>
+                <button class="btn-confirm" onclick="saveCustomEmotion()">💾 保存</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { Engine, Runner, Bodies, Composite } = Matter;
+
+        // --- 数据存储 Key ---
+        const HISTORY_KEY = 'vibe_jar_history';
+        const CONFIG_KEY = 'vibe_jar_configs';
+        const jarWidth = 340, jarHeight = 480;
+        
+        const canvas = document.getElementById('vibe-canvas');
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = jarWidth * dpr;
+        canvas.height = jarHeight * dpr;
+        ctx.scale(dpr, dpr);
+
+        const engine = Engine.create({ gravity: { y: 1.2 } });
+        const world = engine.world;
+
+        // 终极加固的物理墙 (防穿模)
+        const wallOptions = { isStatic: true, friction: 0.1 };
+        const ground = Bodies.rectangle(jarWidth/2, jarHeight + 200, jarWidth*3, 400, wallOptions);
+        const leftWall = Bodies.rectangle(-100, jarHeight/2, 200, jarHeight*3, wallOptions);
+        const rightWall = Bodies.rectangle(jarWidth + 100, jarHeight/2, 200, jarHeight*3, wallOptions);
+        
+        // 物理盖子，防止球弹出来
+        let roof = Bodies.rectangle(jarWidth/2, -10, jarWidth, 20, wallOptions);
+        
+        Composite.add(world, [ground, leftWall, rightWall, roof]);
+
+        // 默认的基础配置库
+        const defaultConfigs = {
+            'happy': { id: 'happy', name: '开心', emoji: '✨', color1: '#fbbf24', color2: '#d97706', glow: '#fbbf24', size: 24, restitution: 0.8 },
+            'lazy': { id: 'lazy', name: '摆烂', emoji: '🍵', color1: '#2dd4bf', color2: '#0d9488', glow: '#2dd4bf', size: 36, restitution: 0.2 },
+            'emo': { id: 'emo', name: 'Emo', emoji: '🌙', color1: '#818cf8', color2: '#4f46e5', glow: '#818cf8', size: 20, restitution: 0.5 }
+        };
+        
+        // 加载用户自定义配置
+        let emotionConfigs = {};
+        function loadConfigs() {
+            const savedString = localStorage.getItem(CONFIG_KEY);
+            if (savedString) {
+                // 用户已经访问过（可能新增，也可能把默认的删除了），完全信任本地记录
+                emotionConfigs = JSON.parse(savedString);
+            } else {
+                // 这是用户第一次打开网页！
+                // 把 3 个默认情绪塞给他，并且立刻存入缓存作为初始状态。
+                emotionConfigs = { ...defaultConfigs };
+                localStorage.setItem(CONFIG_KEY, JSON.stringify(emotionConfigs));
+            }
+        }
+
+        let emotionBalls = [];
+        let currentDate = new Date().toISOString().split('T')[0];
+
+        // --- UI 渲染，把配置刷成按键 ---
+        function renderButtons() {
+            const controls = document.getElementById('dynamic-controls');
+            controls.innerHTML = '';
+            
+            Object.values(emotionConfigs).forEach(conf => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'btn-custom-wrapper';
+
+                const btn = document.createElement('button');
+                btn.innerHTML = `<span>${conf.emoji}</span> ${conf.name}`;
+                // 按钮专属动态样式
+                btn.onmouseover = () => {
+                    btn.style.borderColor = conf.color1;
+                    btn.style.color = conf.color1;
+                    btn.style.boxShadow = `0 0 15px ${conf.glow}40`;
+                };
+                btn.onmouseout = () => {
+                    btn.style.borderColor = 'rgba(255,255,255,0.1)';
+                    btn.style.color = '#f8fafc';
+                    btn.style.boxShadow = '0 4px 15px rgba(0,0,0,0.2)';
+                };
+                btn.onclick = () => addVibe(conf.id, true);
+                
+                wrapper.appendChild(btn);
+
+                // 给所有的情绪（包括默认）加上删除按钮
+                const delBtn = document.createElement('div');
+                delBtn.className = 'btn-delete-custom';
+                delBtn.innerHTML = '✖';
+                delBtn.title = '删除这个情绪';
+                delBtn.onclick = (e) => {
+                    e.stopPropagation(); // 阻止触发添加情绪
+                    deleteCustomEmotion(conf.id, conf.name);
+                };
+                wrapper.appendChild(delBtn);
+
+                controls.appendChild(wrapper);
+            });
+
+            // 加上新建按钮
+            const addBtn = document.createElement('button');
+            addBtn.className = 'btn-add-custom';
+            addBtn.innerHTML = '<span>➕</span> 自定义...';
+            addBtn.onclick = openModal;
+            controls.appendChild(addBtn);
+        }
+
+        // --- 控制盖子开合功能 ---
+        function openLidTemporarily() {
+            const lid = document.getElementById('jar-lid');
+            lid.classList.add('open');
+            Composite.remove(world, roof); // 移开物理盖子让小球掉进来
+            
+            // 如果已经有计时器，清理掉重新计时
+            if(window.lidTimer) clearTimeout(window.lidTimer);
+            
+            window.lidTimer = setTimeout(() => {
+                lid.classList.remove('open');
+                Composite.add(world, roof); // 关上物理盖子防止穿模飞出
+            }, 600); // 盖子打开 0.6 秒后自动关上
+        }
+
+        // --- 核心功能：加球 ---
+        window.addVibe = function(id, isUserAction = false) {
+            const config = emotionConfigs[id];
+            if(!config) return;
+            
+            if (isUserAction) {
+                openLidTemporarily(); // 人工添加时开盖
+            }
+
+            // 安全出生点防止撞墙导致飞出
+            const padding = config.size + 10;
+            const startX = Math.random() * (jarWidth - padding*2) + padding;
+            const startY = isUserAction ? -150 : Math.random() * 200; // 如果开盖，从更高的地方掉下来
+            
+            const ball = Bodies.circle(startX, startY, parseInt(config.size), {
+                restitution: config.restitution || 0.6,
+                friction: 0.1,
+                density: 0.005
+            });
+
+            ball.vibeId = id;
+            ball.vibeData = config;
+            emotionBalls.push(ball);
+            Composite.add(world, ball);
+
+            if (isUserAction) {
+                saveToHistory(id);
+                // 瓶子反应
+                const jar = document.getElementById('jar-container');
+                jar.style.transform = 'scale(0.98) translateY(5px)';
+                setTimeout(() => jar.style.transform = 'scale(1) translateY(0)', 100);
+            }
+            updateUI();
+        };
+
+        // --- 交互功能：倒掉清空 ---
+        document.getElementById('jar-container').addEventListener('dblclick', () => {
+            if (emotionBalls.length === 0) return;
+            
+            openLidTemporarily(); // 开盖
+            // 物理闸门打开
+            Composite.remove(world, ground);
+            document.getElementById('jar-container').style.transform = 'translateY(100px) rotate(5deg)';
+            
+            setTimeout(() => {
+                emotionBalls.forEach(b => Composite.remove(world, b));
+                emotionBalls = [];
+                ground = Bodies.rectangle(jarWidth/2, jarHeight + 200, jarWidth*3, 400, wallOptions);
+                Composite.add(world, ground);
+                document.getElementById('jar-container').style.transform = 'translateY(0) rotate(0)';
+                
+                // 清空当日数据
+                const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
+                history[currentDate] = [];
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+                updateUI();
+            }, 800);
+        });
+
+        // --- 美学渲染循环 ---
+        function renderLoop() {
+            ctx.clearRect(0, 0, jarWidth, jarHeight);
+            
+            for (let i = 0; i < emotionBalls.length; i++) {
+                const ball = emotionBalls[i];
+                if (ball.position.y > jarHeight + 200) {
+                    Composite.remove(world, ball);
+                    emotionBalls.splice(i, 1); i--; continue;
+                }
+
+                const { x, y } = ball.position;
+                const data = ball.vibeData;
+                const r = parseInt(data.size);
+                const speed = Math.sqrt(ball.velocity.x**2 + ball.velocity.y**2);
+
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(ball.angle);
+
+                let squishX = r, squishY = r;
+                if (speed > 4 && y < jarHeight - r*2) {
+                    const factor = Math.min(speed * 0.015, 0.3);
+                    squishY = r * (1 + factor);
+                    squishX = r * (1 - factor);
+                    const vAngle = Math.atan2(ball.velocity.y, ball.velocity.x);
+                    ctx.rotate(vAngle - ball.angle);
+                }
+
+                ctx.shadowColor = data.glow;
+                ctx.shadowBlur = 15;
+                const grad = ctx.createRadialGradient(-squishX/3, -squishY/3, squishX/8, 0, 0, r);
+                grad.addColorStop(0, data.color1);
+                grad.addColorStop(1, data.color2);
+
+                ctx.beginPath();
+                ctx.ellipse(0, 0, squishX, squishY, 0, 0, Math.PI * 2);
+                ctx.fillStyle = grad;
+                ctx.fill();
+
+                ctx.shadowBlur = 0;
+                ctx.beginPath();
+                ctx.ellipse(-squishX/4, -squishY/4, squishX/2.5, squishY/4, -Math.PI/4, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255,255,255,0.4)';
+                ctx.fill();
+
+                ctx.restore();
+            }
+            requestAnimationFrame(renderLoop);
+        }
+
+        // --- 存储与历史记录 ---
+        function saveToHistory(id) {
+            const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
+            if (!history[currentDate]) history[currentDate] = [];
+            history[currentDate].push(id);
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+        }
+
+        function getDayHistory() {
+            const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
+            return history[currentDate] || [];
+        }
+
+        window.undoLastVibe = function() {
+            const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
+            if (history[currentDate]?.length > 0) {
+                history[currentDate].pop();
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+                
+                if (emotionBalls.length > 0) {
+                    openLidTemporarily(); // 撤销时也开盖
+                    const last = emotionBalls.pop();
+                    Matter.Body.setVelocity(last, { x: 0, y: -25 }); // Fly up physics 一股神秘力量吸走
+                    setTimeout(() => Composite.remove(world, last), 300);
+                }
+                updateUI();
+            }
+        };
+
+        window.clearJar = function() {
+            if (emotionBalls.length === 0) return;
+            
+            openLidTemporarily(); // 开盖
+            const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
+            history[currentDate] = [];
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+            
+            // 把所有球吸走特效
+            emotionBalls.forEach((b, i) => {
+                setTimeout(() => {
+                    Matter.Body.setVelocity(b, { x: 0, y: -30 });
+                    setTimeout(() => Composite.remove(world, b), 300);
+                }, i * 30);
+            });
+            emotionBalls = [];
+            updateUI();
+        };
+
+        function updateUI() {
+            document.getElementById('empty-state').style.opacity = emotionBalls.length > 0 ? 0 : 1;
+            
+            if (emotionBalls.length > 0) {
+                const counts = {};
+                emotionBalls.forEach(b => {
+                    counts[b.vibeId] = (counts[b.vibeId] || 0) + 1;
+                });
+                const topId = Object.keys(counts).reduce((a, b) => counts[a] > counts[b] ? a : b);
+                document.getElementById('bg-glow').style.background = emotionConfigs[topId].color1;
+            } else {
+                document.getElementById('bg-glow').style.background = '#312e81';
+            }
+        }
+
+        // --- 自定义弹窗逻辑 ---
+        window.openModal = function() {
+            document.getElementById('custom-modal').style.display = 'flex';
+        };
+        window.closeModal = function() {
+            document.getElementById('custom-modal').style.display = 'none';
+            document.getElementById('emotion-name').value = '';
+        };
+        
+        window.saveCustomEmotion = function() {
+            const name = document.getElementById('emotion-name').value.trim() || '未命名';
+            const emoji = document.getElementById('emotion-emoji').value.trim() || '✨';
+            const color1 = document.getElementById('emotion-color1').value;
+            const color2 = document.getElementById('emotion-color2').value;
+            const size = document.getElementById('emotion-size').value;
+            
+            const newId = 'custom_' + Date.now();
+            const newConfig = {
+                id: newId, name: name, emoji: emoji, 
+                color1: color1, color2: color2, glow: color1, 
+                size: parseInt(size), restitution: 0.6 // 默认弹力
+            };
+            
+            emotionConfigs[newId] = newConfig;
+            
+            // 下发保存全部状态（不仅仅是 custom_ 开始的，因为可能用户删除了默认的）
+            localStorage.setItem(CONFIG_KEY, JSON.stringify(emotionConfigs));
+            
+            renderButtons();
+            closeModal();
+            addVibe(newId, true); // 立刻体验掉一个
+        };
+
+        window.deleteCustomEmotion = function(id, name) {
+            if (!confirm(`确定要删除情绪 "${name}" 吗？`)) return;
+
+            // 1. 从当前配置中移除
+            delete emotionConfigs[id];
+
+            // 2. 更新 localStorage 的配置库 (保存整个字典的状态)
+            localStorage.setItem(CONFIG_KEY, JSON.stringify(emotionConfigs));
+
+            // 3. 重新渲染按钮
+            renderButtons();
+        };
+
+        window.restoreDefaults = function() {
+            // 把三个默认配置重新合并进去，并且不影响现有的自定义配置
+            emotionConfigs = { ...defaultConfigs, ...emotionConfigs };
+            localStorage.setItem(CONFIG_KEY, JSON.stringify(emotionConfigs));
+            renderButtons();
+        };
+
+        // --- 初始化与页面流 ---
+        let initialized = false;
+
+        document.getElementById('date-picker').value = currentDate;
+        document.getElementById('date-picker').onchange = (e) => {
+            currentDate = e.target.value;
+            emotionBalls.forEach(b => Composite.remove(world, b));
+            emotionBalls = [];
+            if (initialized) {
+                getDayHistory().forEach((id, i) => {
+                    setTimeout(() => addVibe(id, false), i * 50);
+                });
+                updateUI();
+            }
+        };
+
+        loadConfigs();
+        renderButtons();
+        Runner.run(Runner.create(), engine);
+        renderLoop();
+        
+        // ------------------ 酷炫入场动画 ------------------
+        window.enterApp = function() {
+            // 隐藏引导页，淡入主容器
+            document.getElementById('landing-portal').classList.add('hidden');
+            setTimeout(() => {
+                document.getElementById('app-container').classList.add('visible');
+                document.getElementById('landing-portal').style.display = 'none'; // 彻底移出DOM流
+                
+                initialized = true;
+                
+                // 模拟第一批历史小球缓缓掉落的惊艳感
+                let initialHistory = getDayHistory();
+                if(initialHistory.length > 0) {
+                    openLidTemporarily();
+                    initialHistory.forEach((id, i) => {
+                        setTimeout(() => addVibe(id, false), 400 + i * 150);
+                    });
+                }
+            }, 500);
+        };
+
+    </script>
+</body>
+</html>
